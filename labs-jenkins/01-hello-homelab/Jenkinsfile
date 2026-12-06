@@ -1,0 +1,15 @@
+pipeline {
+    agent any
+
+    stages {
+        stage('Inspect environment') {
+            steps {
+                sh '''
+                    whoami
+                    hostname
+                    pwd
+                '''
+            }
+        }
+    }
+}
