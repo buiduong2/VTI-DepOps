@@ -1,0 +1,53 @@
+name: 03-ecommerce-cicd
+
+services:
+  jenkins:
+    image: jenkins/jenkins:lts-jdk21
+    restart: "no"
+    ports:
+      - "8080:8080"
+    volumes:
+      - jenkins_home:/var/jenkins_home
+
+  frontend-agent:
+    image: jenkins-agent-frontend:local
+    build:
+      context: ./agents/frontend
+    restart: "no"
+    depends_on:
+      - jenkins
+    environment:
+      JENKINS_URL: http://jenkins:8080
+      JENKINS_AGENT_NAME: frontend-agent
+      JENKINS_SECRET: ${FRONTEND_AGENT_SECRET:?Required}
+      JENKINS_WEB_SOCKET: "true"
+      JENKINS_AGENT_WORKDIR: /home/jenkins/agent
+    group_add:
+      - "${DOCKER_GID:?Required}"
+    volumes:
+      - frontend_workspace:/home/jenkins/agent
+      - /var/run/docker.sock:/var/run/docker.sock
+
+  backend-agent:
+    image: jenkins-agent-backend:local
+    build:
+      context: ./agents/backend
+    restart: "no"
+    depends_on:
+      - jenkins
+    environment:
+      JENKINS_URL: http://jenkins:8080
+      JENKINS_AGENT_NAME: backend-agent
+      JENKINS_SECRET: ${BACKEND_AGENT_SECRET:?Required}
+      JENKINS_WEB_SOCKET: "true"
+      JENKINS_AGENT_WORKDIR: /home/jenkins/agent
+    group_add:
+      - "${DOCKER_GID:?Required}"
+    volumes:
+      - backend_workspace:/home/jenkins/agent
+      - /var/run/docker.sock:/var/run/docker.sock
+
+volumes:
+  jenkins_home:
+  frontend_workspace:
+  backend_workspace:
