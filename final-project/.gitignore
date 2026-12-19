@@ -1,0 +1,29 @@
+# Environment files
+.env
+.env.*
+*.env
+!*.env.example
+!.env.example
+
+# Certificates and private keys
+certs/
+*.key
+*.pem
+
+# Database dumps
+*.dump
+*.backup
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+
+# Generated Kubernetes manifests
+rendered/
+
+# Logs
+*.log
