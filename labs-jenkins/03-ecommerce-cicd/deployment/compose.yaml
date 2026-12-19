@@ -1,0 +1,58 @@
+name: lacdau-runtime
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: "no"
+    shm_size: 128mb
+    ports:
+      - "127.0.0.1:5433:5432"
+    environment:
+      POSTGRES_DB: lacdau
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: example
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d lacdau"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  auth:
+    image: duongbd1997/lacdau-auth:v2
+    restart: "no"
+    env_file:
+      - ./envs/auth.env
+    ports:
+      - "8081:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  backend:
+    image: duongbd1997/lacdau-backend:latest
+    restart: "no"
+    env_file:
+      - ./envs/backend.env
+    ports:
+      - "8082:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+      auth:
+        condition: service_started
+
+  dashboard:
+    image: ${DASHBOARD_IMAGE:?DASHBOARD_IMAGE is required}
+    restart: "no"
+    ports:
+      - "5173:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+volumes:
+  db_data:

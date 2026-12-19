@@ -1,0 +1,7 @@
+
+# Application runtime configuration
+/deployment/.env
+/deployment/envs/*.env
+
+# Frontend environment
+/frontend/.env.homelab

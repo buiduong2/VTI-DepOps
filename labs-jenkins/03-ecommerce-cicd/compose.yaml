@@ -27,7 +27,9 @@ services:
     volumes:
       - frontend_workspace:/home/jenkins/agent
       - /var/run/docker.sock:/var/run/docker.sock
-
+      - ./ssh/known_hosts:/etc/ssh/ssh_known_hosts:ro
+    extra_hosts:
+        - "host.docker.internal:host-gateway"
   backend-agent:
     image: jenkins-agent-backend:local
     build:

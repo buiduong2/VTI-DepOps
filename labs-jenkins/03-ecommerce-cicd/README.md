@@ -1,267 +1,183 @@
 # Ecommerce Dashboard CI/CD
 
+> Lab: 03-ecommerce-cicd | Jenkins | Homelab | Completed
+
 ## 1. Objective
 
-Xây dựng Jenkins CI/CD Pipeline cho ứng dụng Ecommerce Dashboard, từ source code đến triển khai thực tế trên Homelab.
+Xây dựng Jenkins CI/CD Pipeline cho Lacdau Ecommerce Dashboard, từ source code đến triển khai thực tế trên Homelab.
 
-Tập trung tìm hiểu các concept của CI/CD thay vì chỉ thực hành cú pháp Jenkinsfile.
-## 2. CI/CD Workflow
+Tập trung hiểu các concept của CI/CD, kiến trúc Jenkins, môi trường build, quản lý artifact và xử lý deployment failure thay vì chỉ thực hành cú pháp Jenkinsfile.
 
-Each application has an independent Jenkins Pipeline and can be built, tested, and deployed separately.
+## 2. System Architecture
 
-```text
-              GitHub Repository
-                      |
-                      v
-              [1. Source Checkout]
-                      |
-                      v
-           [2. Install Dependencies]
-                      |
-                      v
-           [3. Code Validation & Test]
-                      |
-                      v
-            [4. Application Build]
-                      |
-                      v
-            [5. Artifact Management]
-                      |
-                      v
-            [6. Docker Image Build]
-                      |
-                      v
-            [7. Push to Registry]
-                      |
-                      v
-               [8. Deployment]
-                      |
-                      v
-               [9. Smoke Test]
+```mermaid
+flowchart TD
+    G[GitHub Repository] --> F
+    C[Jenkins Controller - 0 executors] --> F[Frontend Agent - 1 executor]
+    C --> B[Backend Agent - 1 executor]
+    F --- FW[Frontend Workspace]
+    B --- BW[Backend Workspace]
+    F -->|Docker Socket| D[Host Docker Daemon]
+    B -->|Docker Socket| D
+    D -->|Push Image| R[Docker Hub]
+    F -->|SSH| H[Homelab Deployment]
+    R -->|Pull Image| H
+    H --> DC[Docker Compose]
+    DC --> A[Dashboard - Nginx]
 ```
 
-### Application-specific Build Process
+- Controller chịu trách nhiệm quản lý và điều phối Pipeline.
+- Static Inbound Agents kết nối Controller qua WebSocket.
+- Mỗi Agent có toolchain và workspace volume riêng.
+- Các Agent sử dụng chung Docker daemon của Host (DooD).
+- Frontend Agent thực hiện CI/CD cho Dashboard.
+- Backend Agent đã được chuẩn bị và kiểm chứng toolchain, chưa triển khai Backend Pipeline.
 
-| Stage | Frontend | Backend |
-|---|---|---|
-| Dependencies | NPM | Maven |
-| Validation | Type Check | Compilation |
-| Testing | Vitest | JUnit / Integration Test |
-| Build Artifact | Static Files (dist/) | JAR File |
-| Container Image | Nginx | Java Runtime |
-| Deployment | Docker Compose | Docker Compose |
+## 3. CI/CD Workflow
 
-Each pipeline can be triggered manually without rebuilding or redeploying unrelated services.
-
-
-## 3. System Architecture
-
-### 3.1. Jenkins Infrastructure
-
-```text
-                    Jenkins Controller
-                            |
-                     Job Scheduling
-                            |
-             +--------------+--------------+
-             |                             |
-             v                             v
-      Frontend Agent                Backend Agent
-      Label: frontend               Label: java
-    +------------------+          +------------------+
-    | Java (Remoting)  |          | Java / JDK       |
-    | Git              |          | Git              |
-    | Node.js / NPM    |          | Maven            |
-    | Docker CLI       |          | Docker CLI       |
-    | Compose Plugin   |          | Compose Plugin   |
-    | Workspace        |          | Workspace        |
-    +------------------+          +------------------+
-             |                             |
-             |      Docker Socket          |
-             +--------------+--------------+
-                            |
-                            v
-                  Host Docker Daemon
+```mermaid
+flowchart TD
+    A[Manual Trigger] --> B[Source Checkout]
+    B --> C[Install Dependencies]
+    C --> D[Generate Types]
+    D --> E[Type Check]
+    E --> F[Unit Test]
+    F --> G[Application Build]
+    G --> H[Archive Artifacts]
+    H --> I[Build Docker Image]
+    I --> J[Push to Docker Hub]
+    J --> K{Homelab Mode?}
+    K -->|No| L[Finish]
+    K -->|Yes| M[SSH Deployment]
+    M --> N[Healthcheck & Smoke Test]
+    N -->|Success| O[Persist Version]
+    N -->|Failure| P[Automatic Rollback]
+    P --> Q[Verify Recovery]
+    Q --> R[Report Deployment Failure]
 ```
 
-### 3.2. Independent Jenkins Jobs
+Pipeline sử dụng Jenkinsfile được lưu trong application repository. Build được trigger thủ công; các bước CI/CD tiếp theo được thực thi tự động.
 
-```text
-                 Jenkins Controller
-                         |
-         +---------------+---------------+
-         |               |               |
-         v               v               v
-    Dashboard Job    Backend Job      Auth Job
-         |               |               |
-         v               v               v
-    Frontend Agent   Backend Agent   Backend Agent
-```
+Dashboard được triển khai độc lập, không rebuild hoặc redeploy Auth Server, Backend và PostgreSQL.
 
-Each job independently checks out the application repository into its own workspace.
+## 4. Knowledge Summary
 
-Agents provide reusable build environments and are not tied to a specific application.
+| Topic | Concepts |
+|---|---|
+| Jenkins Architecture | Controller, Node, Agent, Executor, Label, Remoting |
+| Agent Management | Static Inbound Agent, WebSocket, Custom Agent Image |
+| Pipeline | Job, Build, Declarative Pipeline, Stage, Step |
+| Scheduling | Agent allocation, stage-level agent, executor |
+| Workspace | Workspace isolation, persistent volume, clean checkout |
+| Source Control | Pipeline from SCM, Git checkout, SSH deploy key |
+| Credentials | Credential binding, SSH private key, registry token |
+| Build Environment | Multi-stage Dockerfile, toolchain, PATH, ENTRYPOINT |
+| Continuous Integration | npm ci, generated types, type checking, unit testing |
+| Test Reporting | JUnit XML, post actions |
+| Artifact Management | Archive artifacts, fingerprint |
+| Pipeline Configuration | Parameters, environment variables, conditional stages |
+| Docker Integration | DooD, socket permission, client-server architecture |
+| Container Packaging | Build context, .dockerignore, runtime image |
+| Image Management | Versioned tags, image ID, digest, registry |
+| Continuous Delivery | SSH remote execution, host key verification |
+| Deployment | Docker Compose, image pull, container recreation |
+| Verification | Healthcheck, smoke test, retry, timeout |
+| Failure Handling | Bash exit status, failure boundary, error propagation |
+| Rollback | Last Known Good Version, recovery verification |
+| Failure Injection | Broken image, runtime failure, automatic recovery |
 
-### 3.3. Build and Deployment Architecture
+## 5. Key Lessons
 
-```text
-                  GitHub Repository
-                          |
-                     Source Checkout
-                          |
-                          v
-                    Jenkins Agent
-                  +----------------+
-                  | Workspace      |
-                  | Build & Test   |
-                  | Build Artifact |
-                  | Docker CLI     |
-                  +----------------+
-                          |
-                     Build Context
-                          |
-                          v
-                  Host Docker Daemon
-                          |
-                      Docker Image
-                          |
-                      Push Image
-                          |
-                          v
-                  Container Registry
-                          |
-                      Pull Image
-                          |
-                          v
-                   Deployment Target
-                       (Homelab)
-                          |
-                          v
-                    Docker Compose
-          +---------------+---------------+
-          |               |               |
-          v               v               v
-      Dashboard       Auth Server      Backend
-       (Nginx)            |               |
-                          +-------+-------+
-                                  |
-                                  v
-                              PostgreSQL
-```
+- Controller điều phối công việc; Agent thực thi build.
+- Agent là môi trường build có thể tái sử dụng cho nhiều Job.
+- Workspace isolation không đồng nghĩa Docker daemon isolation.
+- Docker build context và Docker bind mount được xử lý khác nhau.
+- Artifact, Container Image và Running Container là các trạng thái khác nhau của application.
+- Image tag không đảm bảo image content bất biến.
+- Build thành công không đảm bảo deployment thành công.
+- Container running không đồng nghĩa application healthy.
+- Chỉ persist deployment version sau khi verification thành công.
+- Rollback thành công không đồng nghĩa deployment thành công.
+- Failure Handling cần được kiểm chứng bằng Failure Injection thực tế.
 
-### 3.4. Workspace Isolation
-
-- Each agent has its own persistent workspace volume.
-- Each Jenkins job uses an independent workspace.
-- Source code is checked out directly into the agent workspace.
-- Docker CLI communicates with the host Docker daemon through the Docker socket.
-- Docker build context is transferred from the agent to the Docker daemon.
-- No Docker-in-Docker daemon is required.
-- No shared host workspace bind mount is required for standard Docker image builds.
-
-### 3.5. Application Communication
-
-```text
-                      Browser
-                         |
-           +-------------+-------------+
-           |             |             |
-           v             v             v
-       Dashboard     Auth Server     Backend
-        (Nginx)          |             |
-                         +------+------+
-                                |
-                                v
-                            PostgreSQL
-```
-
-The Dashboard serves static frontend files. API requests are sent directly from the browser to the corresponding application services.
-
-## 4. Learning Roadmap
-
-### Phase 1 — Source & Build Environment
-
-- [ ] Jenkins Pipeline fundamentals
-- [ ] Declarative Pipeline
-- [ ] Agent, Stage, Step
-- [ ] Git Checkout
-- [ ] Jenkins Credentials
-- [ ] Workspace Management
-- [ ] Containerized Build Environment
-
-### Phase 2 — Continuous Integration
-
-- [ ] Dependency Installation
-- [ ] Dependency Caching
-- [ ] Type Checking
-- [ ] Unit Testing
-- [ ] Test Reports
-- [ ] Application Build
-- [ ] Artifact Management
-- [ ] Archive, Stash and Unstash
-
-### Phase 3 — Container Packaging
-
-- [ ] Docker Build Context
-- [ ] Dockerignore
-- [ ] Docker Image Build
-- [ ] Docker Build Cache
-- [ ] Image Tagging
-- [ ] Image Versioning
-- [ ] Container Registry
-- [ ] Registry Credentials
-
-### Phase 4 — Continuous Delivery & Deployment
-
-- [ ] Deployment Environment
-- [ ] Environment Configuration
-- [ ] Docker Compose Deployment
-- [ ] Health Check
-- [ ] Smoke Test
-- [ ] Deployment Failure Handling
-- [ ] Rollback
-
-### Phase 5 — Pipeline Automation
-
-- [ ] Manual Trigger
-- [ ] SCM Polling
-- [ ] GitHub Webhook
-- [ ] Build Parameters
-- [ ] Conditional Stages
-- [ ] Parallel Stages
-- [ ] Post Actions
-- [ ] Build Notifications
-- [ ] Concurrent Build Management
-
-## 5. Technology Stack
+## 6. Technology Stack
 
 | Component | Technology |
 |---|---|
 | Source Control | GitHub |
 | CI/CD | Jenkins |
-| Build Agent | Docker-based Jenkins Agent |
+| Build Agents | Docker-based Static Inbound Agents |
 | Frontend | Vue.js, TypeScript, Vite |
-| Build Environment | Node.js 22, NPM |
-| Runtime | Nginx |
+| Frontend Toolchain | Node.js 22, NPM, Vitest |
+| Backend Toolchain | Java 21, Maven |
+| Dashboard Runtime | Nginx |
 | Containerization | Docker |
-| Deployment | Docker Compose |
-| Infrastructure | Ubuntu Homelab |
-| Container Registry | TBD |
+| Container Registry | Docker Hub |
+| Deployment | SSH, Bash, Docker Compose |
+| Infrastructure | Ubuntu 24.04 Homelab |
 
-## 6. Scope
+## 7. Documentation
 
-Pipeline chỉ chịu trách nhiệm build, test, package và deploy Ecommerce Dashboard.
+| Document | Nội dung |
+|---|---|
+| [01 — Infrastructure](docs/01-infrastructure.md) | Controller, Agent, toolchain, workspace và scheduling |
+| [02 — Continuous Integration](docs/02-continuous-integration.md) | Checkout, testing, build, artifact và container packaging |
+| [03 — Continuous Delivery](docs/03-continuous-delivery.md) | Credentials, SSH, deployment và verification |
+| [04 — Rollback](docs/04-rollback.md) | Failure handling, automatic rollback và failure injection |
 
-Auth Server, Backend và PostgreSQL đã được triển khai thủ công và tiếp tục hoạt động độc lập.
+Các tài liệu ghi lại quá trình thực hành, concept, vấn đề đã gặp, giải pháp và kết quả kiểm chứng.
 
-Các nội dung ngoài phạm vi hiện tại:
+## 8. Reference Implementation
 
-- Backend CI/CD
-- Multi-service CI/CD
-- Kubernetes Deployment
-- HTTPS and Reverse Proxy
-- Infrastructure as Code
+| Path | Responsibility |
+|---|---|
+| `compose.yaml` | Jenkins infrastructure |
+| `agents/frontend/Dockerfile` | Frontend build environment |
+| `agents/backend/Dockerfile` | Backend build environment |
+| `pipelines/` | Jenkins Pipeline definitions |
+| `frontend/` | Dashboard packaging configuration |
+| `deployment/` | Runtime configuration và deployment script |
+| `ssh/` | SSH host verification |
+| `docs/` | Learning notes |
 
-## 7. Expected Outcome
+Repository này lưu cấu hình và implementation snapshot phục vụ học tập. Application source code nằm trong private repository riêng.
 
-Sau khi hoàn thành lab, một thay đổi trong source code Dashboard có thể được tự động kiểm thử, build, đóng gói thành Docker image và triển khai lên Homelab.
+## 9. Actual Results
+
+- [x] Jenkins Controller và hai Static Inbound Agents hoạt động.
+- [x] Workspace isolation và Docker daemon sharing được kiểm chứng.
+- [x] Jenkins checkout private GitHub repository.
+- [x] Generate Types và Type Check thành công.
+- [x] Unit Test: 6/6 passed.
+- [x] JUnit Test Report và Artifact Archive.
+- [x] Docker Image Build và Push lên Docker Hub.
+- [x] SSH Deployment từ Jenkins đến Homelab.
+- [x] Healthcheck và HTTP Smoke Test.
+- [x] Automatic Rollback khi deployment thất bại.
+- [x] Failure Injection bằng broken container image.
+- [x] Khôi phục previous image và persisted version.
+- [x] Deployment Script trả về exit code 1 dù rollback thành công.
+
+## 10. Scope and Limitations
+
+Lab hoàn thành CI/CD cho Dashboard trong môi trường Homelab.
+
+Các nội dung chưa triển khai hoặc chưa kiểm chứng đầy đủ:
+
+- Backend và Auth CI/CD.
+- GitHub Webhook và SCM Polling.
+- Dependency Caching, Stash/Unstash và Parallel Stages.
+- Build Notifications.
+- Full Jenkins Pipeline Failure Injection.
+- Deployment-level Locking và Crash Recovery.
+- Zero Downtime Deployment.
+- HTTPS và Production Security Hardening.
+- Kubernetes Deployment.
+
+Automatic Rollback được kiểm chứng bằng cách chạy Deployment Script trực tiếp trên Homelab. Lab chưa phải một production-grade CI/CD platform.
+
+## 11. Conclusion
+
+Lab đã xây dựng và kiểm chứng luồng CI/CD hoàn chỉnh cho Dashboard, từ source checkout đến runtime deployment và recovery.
+
+Các kiến thức thu được có thể tái sử dụng khi xây dựng CI/CD Pipeline cho những ứng dụng và deployment environment khác.
