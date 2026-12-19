@@ -1,0 +1,38 @@
+pipeline {
+    agent {
+        label 'homelab-agent-docker'
+    }
+
+    stages {
+        stage('Inspect Agent') {
+            steps {
+                sh '''
+                    echo "=== Current User ==="
+                    whoami
+
+                    echo "=== Hostname ==="
+                    hostname
+
+                    echo "=== Working Directory ==="
+                    pwd
+
+                    echo "=== Node Name ==="
+                    echo "$NODE_NAME"
+
+                    echo "=== Workspace ==="
+                    echo "$WORKSPACE"
+                '''
+            }
+        }
+
+        stage('Test Workspace') {
+            steps {
+                sh '''
+                    echo "Build number: $BUILD_NUMBER" >> history.txt
+                    cat history.txt
+                    ls -la
+                '''
+            }
+        }       
+    }
+}

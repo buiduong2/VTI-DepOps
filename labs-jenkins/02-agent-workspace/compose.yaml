@@ -1,0 +1,24 @@
+services:
+  jenkins:
+    image: jenkins/jenkins:lts-jdk21
+    ports:
+      - "8080:8080"
+    volumes:
+      - jenkins_home:/var/jenkins_home
+
+  jenkins-agent:
+    image: jenkins/inbound-agent:jdk21
+    hostname: homelab-agent
+    init: true
+    environment:
+      JENKINS_URL: http://jenkins:8080
+      JENKINS_AGENT_NAME: homelab-agent-docker
+      JENKINS_SECRET: ${JENKINS_AGENT_SECRET}
+      JENKINS_WEB_SOCKET: "true"
+      JENKINS_AGENT_WORKDIR: /home/jenkins/agent
+    volumes:
+      - agent_workspace:/home/jenkins/agent
+
+volumes:
+  jenkins_home:
+  agent_workspace:
