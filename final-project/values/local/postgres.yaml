@@ -1,0 +1,31 @@
+fullnameOverride: postgres
+
+architecture: standalone
+
+image:
+  registry: docker.io
+  repository: bitnami/postgresql
+  tag: latest
+  digest: sha256:2b159820ab3aee5655746887aae740402153ef937968370ff4e03461822b4ba9
+  pullPolicy: IfNotPresent
+
+auth:
+  enablePostgresUser: true
+  existingSecret: postgres-secret
+  database: lacdau
+
+primary:
+  persistence:
+    enabled: true
+    storageClass: standard
+    accessModes:
+      - ReadWriteOnce
+    size: 2Gi
+
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
