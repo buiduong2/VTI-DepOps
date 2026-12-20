@@ -27,3 +27,5 @@ rendered/
 
 # Logs
 *.log
+# Dashboard runtime configuration
+dashboard.config.js
