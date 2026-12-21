@@ -1,0 +1,23 @@
+name: lacdau-jenkins
+
+services:
+  jenkins:
+    image: lacdau-jenkins-controller:local
+
+    build:
+      context: ./controller
+
+    restart: "no"
+
+    ports:
+      - "8080:8080"
+
+    group_add:
+      - "${DOCKER_GID:?Required}"
+
+    volumes:
+      - jenkins_home:/var/jenkins_home
+      - /var/run/docker.sock:/var/run/docker.sock
+
+volumes:
+  jenkins_home:
