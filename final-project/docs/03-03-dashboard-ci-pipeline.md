@@ -76,3 +76,29 @@ The image and attestation manifests were verified against Docker Hub.
 The Dashboard CI pipeline successfully builds, tests, packages, and publishes a container image using ephemeral Jenkins agents and persistent build infrastructure.
 
 The published image is available for subsequent Kubernetes deployment validation.
+
+### Standalone CI Pipeline Validation
+
+The Dashboard pipeline was renamed and validated according to the revised CI/CD architecture.
+
+| Item | Value |
+|---|---|
+| Jenkins Job | lacdau-dashboard-ci |
+| Pipeline File | shop/dash-board/Jenkinsfile.ci |
+| Build Number | 3 |
+| Git Commit | 500d948187d0aaf91ae9efc68a7ad8f1217aa451 |
+| Build Result | SUCCESS |
+| Unit Tests | 6/6 passed |
+| Dependency Installation | 7 seconds |
+| Application Build | 7.00 seconds |
+| Published Image | duongbd1997/lacdau-dashboard:ci-3-500d948 |
+
+Published image index digest:
+
+```text
+sha256:e1138f63821342a15ccc9cb6bbc5b62616de29054dddb8697744c5bafc595245
+```
+
+The pipeline successfully reused the npm cache and Docker build cache after the job and workspace were renamed.
+
+The Dashboard CI pipeline operates independently of Kubernetes. Deployment will be handled by a dedicated CD job using the shared deployment pipeline in the infrastructure repository.
