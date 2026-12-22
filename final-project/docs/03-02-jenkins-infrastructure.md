@@ -10,7 +10,7 @@
 - Persisted Jenkins configuration and build history using a named volume.
 - Configured Docker socket access using the host Docker group ID.
 - Disabled automatic container restart for the lab environment.
-
+- Set the built-in node executor count to zero to ensure build workloads run exclusively on dedicated Agents.
 ## 2. Plugin Compatibility
 
 Resolved a runtime compatibility issue between the Docker Plugin dependencies and Apache HttpComponents Client 5.
