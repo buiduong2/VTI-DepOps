@@ -57,6 +57,7 @@ helm upgrade --install "$APP" \
   --namespace "$NAMESPACE" \
   --values "$ROOT_DIR/values/$ENVIRONMENT/$APP.yaml" \
   --set-string "image.tag=$IMAGE_TAG" \
+  --atomic \
   --wait \
   --timeout 5m
 
