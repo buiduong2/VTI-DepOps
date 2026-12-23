@@ -50,8 +50,9 @@ pipeline {
                         error("Unsupported CD job: ${env.JOB_BASE_NAME}")
                     }
 
-                    if (!(params.IMAGE_TAG ==~
-                        /[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}/)) {
+                    def imageTagPattern = '^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$'
+
+                    if (!params.IMAGE_TAG || !(params.IMAGE_TAG ==~ imageTagPattern)) {
                         error('Invalid or missing IMAGE_TAG')
                     }
 
