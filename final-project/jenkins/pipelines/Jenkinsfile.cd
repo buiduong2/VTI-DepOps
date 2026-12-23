@@ -1,0 +1,115 @@
+pipeline {
+    agent {
+        label 'deployment'
+    }
+
+    options {
+        skipDefaultCheckout()
+        disableConcurrentBuilds()
+
+        buildDiscarder(
+            logRotator(numToKeepStr: '20')
+        )
+    }
+
+    parameters {
+        choice(
+            name: 'ENVIRONMENT',
+            choices: ['local'],
+            description: 'Target deployment environment'
+        )
+
+        string(
+            name: 'IMAGE_TAG',
+            defaultValue: '',
+            trim: true,
+            description: 'Docker image tag to deploy'
+        )
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                deleteDir()
+                checkout scm
+            }
+        }
+
+        stage('Prepare Deployment') {
+            steps {
+                script {
+                    def applications = [
+                        'lacdau-dashboard-cd': 'dashboard',
+                        'lacdau-auth-cd'     : 'auth',
+                        'lacdau-backend-cd'  : 'backend'
+                    ]
+
+                    env.APP = applications[env.JOB_BASE_NAME]
+
+                    if (!env.APP || env.APP == 'null') {
+                        error("Unsupported CD job: ${env.JOB_BASE_NAME}")
+                    }
+
+                    if (!(params.IMAGE_TAG ==~
+                        /[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}/)) {
+                        error('Invalid or missing IMAGE_TAG')
+                    }
+
+                    def environments = [
+                        'local': 'lacdau-local-kubeconfig'
+                    ]
+
+                    env.KUBECONFIG_CREDENTIAL_ID =
+                        environments[params.ENVIRONMENT]
+
+                    if (!env.KUBECONFIG_CREDENTIAL_ID ||
+                        env.KUBECONFIG_CREDENTIAL_ID == 'null') {
+                        error("Unsupported environment: ${params.ENVIRONMENT}")
+                    }
+
+                    currentBuild.displayName =
+                        "#${env.BUILD_NUMBER} | " +
+                        "${params.ENVIRONMENT} | " +
+                        "${params.IMAGE_TAG}"
+
+                    currentBuild.description =
+                        "Application: ${env.APP}"
+
+                    echo "Application: ${env.APP}"
+                    echo "Environment: ${params.ENVIRONMENT}"
+                    echo "Image tag: ${params.IMAGE_TAG}"
+                }
+            }
+        }
+
+        stage('Deploy Application') {
+            steps {
+                withCredentials([
+                    file(
+                        credentialsId: env.KUBECONFIG_CREDENTIAL_ID,
+                        variable: 'KUBECONFIG'
+                    )
+                ]) {
+                    dir('final-project') {
+                        sh '''
+                            ./scripts/deploy-app.sh \
+                                "$APP" \
+                                "$ENVIRONMENT" \
+                                "$IMAGE_TAG"
+                        '''
+                    }
+                }
+            }
+        }
+    }
+
+    post {
+        success {
+            echo 'Application deployment completed successfully'
+        }
+
+        failure {
+            echo 'Application deployment failed'
+        }
+    }
+}
