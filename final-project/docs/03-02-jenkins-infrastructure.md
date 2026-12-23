@@ -92,3 +92,28 @@ Both Frontend and Java validation pipelines completed successfully in consecutiv
 - Plugin dependencies are partially pinned and have not undergone a complete security audit.
 - Cache persistence has been verified, but build performance has not been benchmarked.
 - Application build pipelines and Kubernetes deployment access will be implemented in subsequent phases.
+
+## Maven Cache Improvement
+
+During the first Auth Server CI build, Maven Wrapper failed because `/home/jenkins/.m2` was owned by root, although the mounted `repository` directory was writable.
+
+### Implementation
+
+- Updated `agents/java.Dockerfile` to initialize `/home/jenkins/.m2` with Jenkins user ownership.
+- Created a new persistent Docker volume: `lacdau-jenkins-m2-cache`.
+- Updated the Java Agent template to mount the entire Maven user directory.
+
+```text
+type=volume,source=lacdau-jenkins-m2-cache,target=/home/jenkins/.m2
+```
+
+The new volume persists both Maven dependencies and Maven Wrapper distributions.
+
+### Validation
+
+- Auth Server CI build #2 completed successfully.
+- Backend CI build #1 completed successfully.
+- Maven Wrapper executed without permission errors.
+- Backend dependency downloads indicated reuse of shared Maven dependencies.
+
+The previous `lacdau-jenkins-maven-cache` volume is retained but no longer used by the Java Agent template.

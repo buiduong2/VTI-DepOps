@@ -127,6 +127,89 @@ Size: 69 MB
 - [ ] Build and push Docker images.
 - [ ] Verify automatic cleanup after successful and failed builds.
 
-## Status
+## Jenkins CI Implementation
 
-**In progress — Local Java build and test baseline completed. Jenkins CI implementation pending.**
+### Test Database Configuration
+
+Separated the test database configuration into two Compose files:
+
+- `docker-compose.test.yaml`: shared PostgreSQL configuration.
+- `docker-compose.test.local.yaml`: local host port mapping.
+
+Added a PostgreSQL health check and removed host port publishing from the CI configuration.
+
+### Integration Test Infrastructure
+
+Each Java CI build provisions an independent PostgreSQL container and Docker network using a unique Compose project name.
+
+The dynamic Java Agent joins the test network and connects to PostgreSQL through Docker DNS.
+
+```text
+jdbc:postgresql://db:5432/lacdau_test
+```
+
+The database is initialized by streaming the seed dump into `pg_restore` through standard input.
+
+Test data is stored in tmpfs. Pipeline post actions disconnect the Agent and remove the temporary database container and network.
+
+### CI Pipelines
+
+Implemented two independent Jenkins pipelines:
+
+- `shop/auth-server/Jenkinsfile.ci`
+- `shop/backend/Jenkinsfile.ci`
+
+Both pipelines execute the following stages:
+
+1. Checkout
+2. Start Test Database
+3. Restore Seed Database
+4. Maven Verify
+5. Archive Artifacts
+6. Build Docker Image
+7. Push Docker Image
+
+JUnit reports are published after Maven execution. Verified JAR artifacts are archived with fingerprints.
+
+Docker images are tagged using the build number and Git commit hash.
+
+### Validation Results
+
+| Metric | Auth Server | Backend |
+|---|---|---|
+| Jenkins Job | lacdau-auth-ci | lacdau-backend-ci |
+| Successful Build | #2 | #1 |
+| Git Commit | 8d5336f | 911cb58 |
+| Reported Tests | 19 | 82 |
+| Test Failures | 0 | 0 |
+| JAR Size | 66.00 MiB | 65.79 MiB |
+| Maven Verify | 60s | 32s |
+| Build Status | SUCCESS | SUCCESS |
+| Database Cleanup | Verified | Verified |
+| Network Cleanup | Verified | Verified |
+
+### Published Images
+
+```text
+duongbd1997/lacdau-auth:ci-2-8d5336f
+duongbd1997/lacdau-backend:ci-1-911cb58
+```
+
+### Implementation Limitations
+
+- Concurrent Auth and Backend builds have not been validated.
+- Intentional test failure scenarios remain untested.
+- Cleanup following unexpected Agent or Docker Engine termination is not guaranteed.
+- Two Backend placeholder tests remain included in the reported test count.
+- Maven cache performance has not been formally benchmarked.
+- Published images have not yet been deployed to Kubernetes.
+
+Failure scenario validation is deferred to Phase 03.07.
+
+## Completion Status
+
+Phase 03.04 — Completed.
+
+All three application CI pipelines are operational. The project is ready for the implementation of independent CD jobs using a shared deployment pipeline.
+
+Next: Phase 03.05 — Shared CD Pipeline.

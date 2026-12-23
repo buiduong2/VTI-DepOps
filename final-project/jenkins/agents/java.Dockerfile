@@ -27,4 +27,8 @@ RUN test -n "${DOCKER_GID}" \
     fi \
     && usermod -aG "${DOCKER_GID}" jenkins
 
+# Maven user directory
+RUN mkdir -p /home/jenkins/.m2 \
+    && chown -R jenkins:jenkins /home/jenkins/.m2
+
 USER jenkins
