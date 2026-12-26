@@ -1,0 +1,16 @@
+services:
+  jenkins:
+    ports: !override
+      - "127.0.0.1:8080:8080"
+
+    environment:
+      JAVA_OPTS: "-Xms256m -Xmx768m"
+
+    volumes:
+      - type: bind
+        source: /mnt/jenkins-data/jenkins_home
+        target: /var/jenkins_home
+        bind:
+          create_host_path: false
+
+volumes: !reset {}
