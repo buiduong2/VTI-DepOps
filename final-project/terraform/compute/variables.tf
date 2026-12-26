@@ -24,7 +24,7 @@ variable "jenkins_data_volume_id" {
 variable "ami_id" {
   description = "AMI ID for the Jenkins EC2 instance"
   type        = string
-  default     = "ami-0c6b3b583f6e55a2f"
+  default     = "ami-001b68c0b9253f201"
 }
 
 variable "key_pair_name" {
