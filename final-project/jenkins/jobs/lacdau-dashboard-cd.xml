@@ -26,7 +26,9 @@
           <name>ENVIRONMENT</name>
           <description>Target deployment environment</description>
           <choices>
+            <string></string>
             <string>local</string>
+            <string>aws</string>
           </choices>
         </hudson.model.ChoiceParameterDefinition>
         <hudson.model.StringParameterDefinition>

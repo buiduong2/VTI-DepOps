@@ -39,7 +39,9 @@
           <description>Target deployment environment</description>
           <choices class="java.util.Arrays$ArrayList">
             <a class="string-array">
+              <string></string>
               <string>local</string>
+              <string>aws</string>
             </a>
           </choices>
         </hudson.model.ChoiceParameterDefinition>
