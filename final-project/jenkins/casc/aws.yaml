@@ -1,0 +1,79 @@
+jenkins:
+  numExecutors: 0
+
+  clouds:
+    - docker:
+        name: "AWS-Docker"
+        containerCap: 1
+
+        dockerApi:
+          connectTimeout: 60
+          dockerHost:
+            uri: "unix:///var/run/docker.sock"
+          readTimeout: 60
+
+        templates:
+          - name: "frontend"
+            labelString: "frontend"
+            connector:
+              attach:
+                user: "jenkins"
+            dockerTemplateBase:
+              cpuPeriod: 0
+              cpuQuota: 0
+              image: "lacdau-jenkins-frontend:local"
+              mounts:
+                - "type=bind,source=/var/run/docker.sock,target=/var/run/docker.sock"
+                - "type=volume,source=lacdau-jenkins-npm-cache,target=/home/jenkins/.npm"
+            instanceCapStr: "1"
+            mode: EXCLUSIVE
+            pullStrategy: PULL_NEVER
+            pullTimeout: 300
+            remoteFs: "/home/jenkins/agent"
+            removeVolumes: true
+            retentionStrategy:
+              idleMinutes: 1
+
+          - name: "java"
+            labelString: "java"
+            connector:
+              attach:
+                user: "jenkins"
+            dockerTemplateBase:
+              cpuPeriod: 100000
+              cpuQuota: 200000
+              image: "lacdau-jenkins-java:local"
+              mounts:
+                - "type=bind,source=/var/run/docker.sock,target=/var/run/docker.sock"
+                - "type=volume,source=lacdau-jenkins-m2-cache,target=/home/jenkins/.m2"
+            instanceCapStr: "1"
+            mode: EXCLUSIVE
+            pullStrategy: PULL_NEVER
+            pullTimeout: 300
+            remoteFs: "/home/jenkins/agent"
+            retentionStrategy:
+              idleMinutes: 1
+
+          - name: "deployment"
+            labelString: "deployment"
+            connector:
+              attach:
+                user: "jenkins"
+            dockerTemplateBase:
+              cpuPeriod: 0
+              cpuQuota: 0
+              image: "lacdau-jenkins-deployment:local"
+            instanceCapStr: "1"
+            mode: EXCLUSIVE
+            pullStrategy: PULL_NEVER
+            pullTimeout: 300
+            remoteFs: "/home/jenkins/agent"
+            retentionStrategy:
+              idleMinutes: 1
+security:
+  gitHooks:
+    allowedOnAgents: false
+    allowedOnController: false
+
+  gitHostKeyVerificationConfiguration:
+    sshHostKeyVerificationStrategy: "acceptFirstConnectionStrategy"
