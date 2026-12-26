@@ -36,6 +36,9 @@ RUN test -n "${DOCKER_GID}" \
     fi \
     && usermod -aG "${DOCKER_GID}" jenkins
 
+RUN mkdir -p /home/jenkins/.npm \
+    && chown jenkins:jenkins /home/jenkins/.npm
+
 USER jenkins
 
 RUN aws --version
