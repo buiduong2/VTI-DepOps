@@ -24,6 +24,8 @@ DOCKER_CLI_IMAGE="docker:25-cli"
 VOLUME_ID=""
 INITIALIZE=false
 
+DOCKER_GID=""
+
 
 # Logging
 log() {
@@ -112,6 +114,190 @@ preflight_checks() {
     log "Preflight checks passed"
 }
 
+install_dependencies() {
+    log "Checking required system utilities"
+
+    local required_commands=(
+        git curl tar gzip
+        awk sed grep
+        sha256sum
+        lsblk blkid wipefs mkfs.ext4
+        mountpoint findmnt setpriv
+        systemctl
+    )
+
+    local cmd
+
+    for cmd in "${required_commands[@]}"; do
+        command -v "$cmd" > /dev/null 2>&1 \
+            || die "Required command not found: $cmd"
+    done
+
+    log "Required system utilities are available"
+}
+
+install_docker() {
+    log "Preparing Docker Engine"
+
+    if ! rpm -q docker > /dev/null 2>&1; then
+        log "Installing Docker Engine"
+
+        dnf install -y docker
+    else
+        log "Docker Engine is already installed"
+    fi
+
+    systemctl enable --now docker.service
+
+    systemctl is-active --quiet docker.service \
+        || die "Docker service is not active"
+
+    docker info > /dev/null \
+        || die "Unable to communicate with Docker daemon"
+
+    local server_version
+
+    server_version="$(docker version --format '{{.Server.Version}}')"
+
+    [[ "$server_version" == 25.* ]] \
+        || die "Unsupported Docker Engine version: $server_version"
+
+    log "Docker Engine version: $server_version"
+    log "Docker Engine is ready"
+}
+
+ensure_jenkins_stopped() {
+    log "Checking Jenkins runtime state"
+
+    if systemctl is-active --quiet "$SERVICE_NAME"; then
+        die "Stop Jenkins service before running bootstrap"
+    fi
+
+    local running_containers
+
+    running_containers="$(
+        docker ps -q \
+            --filter "label=com.docker.compose.project=lacdau-jenkins"
+    )"
+
+    [[ -z "$running_containers" ]] \
+        || die "Jenkins Compose containers are still running"
+
+    log "Jenkins is stopped"
+}
+
+install_compose() {
+    log "Preparing Docker Compose"
+
+    local installed_version=""
+
+    if [[ -x "$COMPOSE_PLUGIN_PATH" ]]; then
+        installed_version="$(
+            "$COMPOSE_PLUGIN_PATH" version --short
+        )"
+    fi
+
+    if [[ "${installed_version#v}" == "${COMPOSE_VERSION#v}" ]]; then
+        log "Docker Compose $COMPOSE_VERSION is already installed"
+    else
+        log "Installing Docker Compose $COMPOSE_VERSION"
+
+        local asset
+        local release_url
+        local tmp_dir
+
+        asset="docker-compose-linux-$(uname -m)"
+
+        release_url="https://github.com/docker/compose/releases/download/${COMPOSE_VERSION}"
+
+        tmp_dir="$(mktemp -d)"
+
+        (
+            trap 'rm -rf "$tmp_dir"' EXIT
+
+            cd "$tmp_dir"
+
+            curl -fL --retry 3 \
+                "${release_url}/${asset}" \
+                -o "$asset"
+
+            curl -fL --retry 3 \
+                "${release_url}/${asset}.sha256" \
+                -o "${asset}.sha256"
+
+            local expected_checksum
+
+            expected_checksum="$(
+                awk '{print $1}' "${asset}.sha256"
+            )"
+
+            printf '%s  %s\n' \
+                "$expected_checksum" "$asset" \
+                | sha256sum -c -
+
+            install -D -m 0755 \
+                "$asset" \
+                "$COMPOSE_PLUGIN_PATH"
+        )
+    fi
+
+    local actual_version
+
+    actual_version="$(docker compose version --short)"
+
+    [[ "${actual_version#v}" == "${COMPOSE_VERSION#v}" ]] \
+        || die "Unexpected Docker Compose version: $actual_version"
+
+    log "Docker Compose version: $actual_version"
+
+    docker buildx version
+
+    log "Docker Compose is ready"
+}
+
+configure_docker() {
+    log "Configuring Docker permissions"
+
+    getent group docker > /dev/null \
+        || die "Docker group does not exist"
+
+    if id -nG "$HOST_USER" \
+        | tr ' ' '\n' \
+        | grep -Fx docker > /dev/null; then
+
+        log "$HOST_USER already belongs to the Docker group"
+    else
+        usermod -aG docker "$HOST_USER"
+
+        log "Added $HOST_USER to the Docker group"
+        log "A new login session is required for the user"
+    fi
+
+    [[ -S /var/run/docker.sock ]] \
+        || die "Docker socket does not exist"
+
+    DOCKER_GID="$(stat -c '%g' /var/run/docker.sock)"
+
+    [[ "$DOCKER_GID" =~ ^[0-9]+$ ]] \
+        || die "Invalid Docker socket GID"
+
+    log "Docker socket GID: $DOCKER_GID"
+
+    runuser -u "$HOST_USER" -- docker info > /dev/null \
+        || die "$HOST_USER cannot access Docker"
+
+    local user_compose_version
+
+    user_compose_version="$(
+        runuser -u "$HOST_USER" -- docker compose version --short
+    )"
+
+    [[ "${user_compose_version#v}" == "${COMPOSE_VERSION#v}" ]] \
+        || die "Unexpected Compose version for $HOST_USER"
+
+    log "Docker permissions configured successfully"
+}
+
 
 # Main execution
 main() {
@@ -125,7 +311,17 @@ main() {
 
     preflight_checks
 
-    log "Bootstrap foundation validation completed"
+    install_dependencies
+
+    install_docker
+
+    ensure_jenkins_stopped
+
+    install_compose
+
+    configure_docker
+
+    log "Docker runtime preparation completed"
 }
 
 main "$@"
