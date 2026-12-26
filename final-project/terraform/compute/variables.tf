@@ -32,3 +32,14 @@ variable "key_pair_name" {
   type        = string
   default     = "bdduong-do2606-keypair"
 }
+
+variable "management_ssh_cidr" {
+  description = "Allowed SSH CIDR for Management EC2"
+  type        = string
+  default     = "172.31.31.222/32"
+}
+
+variable "admin_ssh_cidr" {
+  description = "Allowed SSH CIDR for administrator"
+  type        = string
+}
