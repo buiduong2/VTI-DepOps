@@ -27,3 +27,7 @@ data "aws_ami" "jenkins" {
 data "aws_key_pair" "jenkins" {
   key_name = var.key_pair_name
 }
+
+data "aws_ecr_repository" "jenkins" {
+  name = "do2606/bdduong"
+}
