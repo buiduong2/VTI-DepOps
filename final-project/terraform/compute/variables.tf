@@ -43,3 +43,15 @@ variable "admin_ssh_cidr" {
   description = "Allowed SSH CIDR for administrator"
   type        = string
 }
+
+variable "instance_type" {
+  description = "EC2 instance type for Jenkins"
+  type        = string
+  default     = "t3.medium"
+}
+
+variable "root_volume_size" {
+  description = "Root EBS volume size in GiB"
+  type        = number
+  default     = 30
+}
