@@ -1,0 +1,23 @@
+[Unit]
+Description=Lacdau Jenkins Controller
+Requires=docker.service
+After=docker.service
+RequiresMountsFor=/mnt/jenkins-data
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+
+WorkingDirectory=@JENKINS_DIR@
+
+ExecStartPre=/usr/bin/bash @VALIDATION_SCRIPT@ @STORAGE_UUID@
+
+ExecStart=/usr/bin/docker compose -f compose.yaml -f compose.aws.yaml up -d --no-build --pull never
+
+ExecStop=/usr/bin/docker compose -f compose.yaml -f compose.aws.yaml down
+
+TimeoutStartSec=180
+TimeoutStopSec=180
+
+[Install]
+WantedBy=multi-user.target
