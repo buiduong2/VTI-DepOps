@@ -1,0 +1,34 @@
+variable "aws_region" {
+  description = "AWS region for infrastructure provisioning"
+  type        = string
+  default     = "ap-southeast-1"
+}
+
+variable "project_name" {
+  description = "Project name used for resource naming"
+  type        = string
+  default     = "lacdau"
+}
+
+variable "owner" {
+  description = "Owner of the AWS resources"
+  type        = string
+  default     = "bdduong"
+}
+
+variable "jenkins_data_volume_id" {
+  description = "ID of the existing Jenkins persistent EBS volume"
+  type        = string
+}
+
+variable "ami_id" {
+  description = "AMI ID for the Jenkins EC2 instance"
+  type        = string
+  default     = "ami-0c6b3b583f6e55a2f"
+}
+
+variable "key_pair_name" {
+  description = "Existing EC2 SSH key pair name"
+  type        = string
+  default     = "bdduong-do2606-keypair"
+}
