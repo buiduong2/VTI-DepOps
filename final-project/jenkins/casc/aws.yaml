@@ -1,6 +1,12 @@
 jenkins:
   numExecutors: 0
 
+  globalNodeProperties:
+    - envVars:
+        env:
+          - key: "LACDAU_ENVIRONMENT"
+            value: "aws"
+
   clouds:
     - docker:
         name: "AWS-Docker"

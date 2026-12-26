@@ -1,6 +1,11 @@
 jenkins:
   numExecutors: 0
 
+  globalNodeProperties:
+    - envVars:
+        env:
+          - key: "LACDAU_ENVIRONMENT"
+            value: "local"
   clouds:
     - docker:
         containerCap: 2
