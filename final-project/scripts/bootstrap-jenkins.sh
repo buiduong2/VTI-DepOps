@@ -26,6 +26,7 @@ INITIALIZE=false
 
 DOCKER_GID=""
 
+STORAGE_UUID=""
 
 # Logging
 log() {
@@ -298,6 +299,93 @@ configure_docker() {
     log "Docker permissions configured successfully"
 }
 
+prepare_storage() {
+    log "Preparing Jenkins persistent storage"
+
+    local storage_args=("$VOLUME_ID")
+
+    if [[ "$INITIALIZE" == "true" ]]; then
+        storage_args+=("--initialize")
+    fi
+
+    bash "$SCRIPT_DIR/setup-jenkins-storage.sh" \
+        "${storage_args[@]}"
+
+    local volume_serial
+    local device_link
+
+    volume_serial="${VOLUME_ID/-/}"
+
+    device_link="/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_${volume_serial}"
+
+    [[ -b "$device_link" ]] \
+        || die "EBS block device not found"
+
+    STORAGE_UUID="$(blkid -s UUID -o value "$device_link")"
+
+    [[ -n "$STORAGE_UUID" ]] \
+        || die "Unable to determine storage UUID"
+
+    bash "$SCRIPT_DIR/validate-jenkins-storage.sh" \
+        "$STORAGE_UUID"
+
+    log "Storage UUID: $STORAGE_UUID"
+    log "Jenkins Home: $JENKINS_HOME"
+    log "Persistent storage is ready"
+}
+
+build_images() {
+    log "Building Jenkins Controller image"
+
+    docker build \
+        -t lacdau-jenkins-controller:local \
+        "$JENKINS_SOURCE_DIR/controller"
+
+    log "Building Frontend Agent image"
+
+    docker build \
+        --build-arg DOCKER_GID="$DOCKER_GID" \
+        --build-arg DOCKER_CLI_IMAGE="$DOCKER_CLI_IMAGE" \
+        -f "$JENKINS_SOURCE_DIR/agents/frontend.Dockerfile" \
+        -t lacdau-jenkins-frontend:local \
+        "$JENKINS_SOURCE_DIR/agents"
+
+    log "Building Java Agent image"
+
+    docker build \
+        --build-arg DOCKER_GID="$DOCKER_GID" \
+        --build-arg DOCKER_CLI_IMAGE="$DOCKER_CLI_IMAGE" \
+        -f "$JENKINS_SOURCE_DIR/agents/java.Dockerfile" \
+        -t lacdau-jenkins-java:local \
+        "$JENKINS_SOURCE_DIR/agents"
+
+    log "Building Deployment Agent image"
+
+    docker build \
+        -f "$JENKINS_SOURCE_DIR/agents/deployment.Dockerfile" \
+        -t lacdau-jenkins-deployment:local \
+        "$JENKINS_SOURCE_DIR/agents"
+
+    log "Verifying required Jenkins images"
+
+    local images=(
+        "lacdau-jenkins-controller:local"
+        "lacdau-jenkins-frontend:local"
+        "lacdau-jenkins-java:local"
+        "lacdau-jenkins-deployment:local"
+    )
+
+    local image
+
+    for image in "${images[@]}"; do
+        docker image inspect "$image" > /dev/null \
+            || die "Required image not found: $image"
+
+        log "Image available: $image"
+    done
+
+    log "Jenkins images prepared successfully"
+}
 
 # Main execution
 main() {
@@ -321,7 +409,11 @@ main() {
 
     configure_docker
 
-    log "Docker runtime preparation completed"
+    prepare_storage
+
+    build_images
+
+    log "Storage and image preparation completed"
 }
 
 main "$@"
