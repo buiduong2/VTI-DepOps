@@ -387,6 +387,133 @@ build_images() {
     log "Jenkins images prepared successfully"
 }
 
+install_runtime() {
+    log "Installing Jenkins runtime configuration"
+
+    install -d -o root -g root -m 0755 \
+        /opt/lacdau \
+        "$INSTALL_DIR" \
+        "$INSTALL_DIR/scripts"
+
+    install -o root -g root -m 0644 \
+        "$JENKINS_SOURCE_DIR/compose.yaml" \
+        "$INSTALL_DIR/compose.yaml"
+
+    install -o root -g root -m 0644 \
+        "$JENKINS_SOURCE_DIR/compose.aws.yaml" \
+        "$INSTALL_DIR/compose.aws.yaml"
+
+    install -o root -g root -m 0755 \
+        "$SCRIPT_DIR/validate-jenkins-storage.sh" \
+        "$INSTALL_DIR/scripts/validate-jenkins-storage.sh"
+
+    log "Generating runtime environment"
+
+    (
+        umask 077
+
+        printf 'DOCKER_GID=%s\n' "$DOCKER_GID" \
+            > "$INSTALL_DIR/.env"
+    )
+
+    chown root:root "$INSTALL_DIR/.env"
+    chmod 0600 "$INSTALL_DIR/.env"
+
+    log "Validating installed Compose configuration"
+
+    (
+        cd "$INSTALL_DIR"
+
+        docker compose \
+            -f compose.yaml \
+            -f compose.aws.yaml \
+            config --quiet
+    )
+
+    log "Runtime directory: $INSTALL_DIR"
+    log "Runtime configuration installed successfully"
+}
+
+
+install_service() {
+    log "Installing Jenkins systemd service"
+
+    local template
+    local validation_script
+    local tmp_dir
+
+    template="$JENKINS_SOURCE_DIR/systemd/lacdau-jenkins.service.template"
+
+    validation_script="$INSTALL_DIR/scripts/validate-jenkins-storage.sh"
+
+    tmp_dir="$(mktemp -d)"
+
+    (
+        trap 'rm -rf "$tmp_dir"' EXIT
+
+        sed \
+            -e "s|@JENKINS_DIR@|${INSTALL_DIR}|g" \
+            -e "s|@VALIDATION_SCRIPT@|${validation_script}|g" \
+            -e "s|@STORAGE_UUID@|${STORAGE_UUID}|g" \
+            "$template" \
+            > "$tmp_dir/$SERVICE_NAME"
+
+        if grep -Eq '@[A-Z_]+@' "$tmp_dir/$SERVICE_NAME"; then
+            die "Unresolved systemd template placeholder"
+        fi
+
+        systemd-analyze verify \
+            "$tmp_dir/$SERVICE_NAME"
+
+        install -o root -g root -m 0644 \
+            "$tmp_dir/$SERVICE_NAME" \
+            "/etc/systemd/system/$SERVICE_NAME"
+    )
+
+    systemctl daemon-reload
+
+    log "systemd service installed: $SERVICE_NAME"
+    log "Jenkins service has not been started"
+}
+
+print_summary() {
+    echo
+    echo "========================================"
+    echo " Jenkins Bootstrap Completed"
+    echo "========================================"
+    echo
+    echo "EBS volume:       $VOLUME_ID"
+    echo "Filesystem UUID:  $STORAGE_UUID"
+    echo "Jenkins Home:     $JENKINS_HOME"
+    echo "Docker GID:       $DOCKER_GID"
+    echo "Docker Compose:   $COMPOSE_VERSION"
+    echo "Runtime path:     $INSTALL_DIR"
+    echo "Systemd service:  $SERVICE_NAME"
+    echo
+
+    echo "=== Jenkins images ==="
+
+    docker image ls \
+        --filter "reference=lacdau-jenkins-*"
+
+    echo
+    echo "=== Storage usage ==="
+
+    df -hT / "$MOUNT_POINT"
+
+    echo
+    echo "=== Service status ==="
+
+    systemctl show "$SERVICE_NAME" \
+        -p LoadState \
+        -p ActiveState \
+        -p UnitFileState
+
+    echo
+    echo "Jenkins has not been started."
+    echo "Restore Jenkins Home before starting the controller."
+}
+
 # Main execution
 main() {
     parse_arguments "$@"
@@ -413,7 +540,11 @@ main() {
 
     build_images
 
-    log "Storage and image preparation completed"
+    install_runtime
+
+    install_service
+
+    print_summary
 }
 
 main "$@"
