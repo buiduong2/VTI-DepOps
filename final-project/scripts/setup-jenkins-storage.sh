@@ -95,3 +95,70 @@ FS_UUID="$(blkid -s UUID -o value "$DEVICE")"
     || die "Unable to determine filesystem UUID"
 
 echo "Filesystem UUID: $FS_UUID"
+
+
+# Configure persistent mount
+
+FSTAB_ENTRY="UUID=$FS_UUID $MOUNT_POINT ext4 defaults,nofail 0 2"
+
+mkdir -p "$MOUNT_POINT"
+
+if mountpoint -q "$MOUNT_POINT"; then
+    CURRENT_UUID="$(findmnt -n -o UUID --mountpoint "$MOUNT_POINT")"
+
+    [[ "$CURRENT_UUID" == "$FS_UUID" ]] \
+        || die "Mount point is occupied by another filesystem"
+else
+    [[ -z "$(ls -A "$MOUNT_POINT")" ]] \
+        || die "Mount point contains existing files"
+
+    if findmnt -rn -S "$DEVICE" > /dev/null; then
+        die "Device is mounted at another location"
+    fi
+fi
+
+EXISTING_ENTRY="$(awk -v target="$MOUNT_POINT" \
+    '$1 !~ /^#/ && $2 == target' /etc/fstab)"
+
+if [[ -z "$EXISTING_ENTRY" ]]; then
+    cp -a /etc/fstab "/etc/fstab.bak.$(date +%s)"
+
+    printf '\n%s\n' "$FSTAB_ENTRY" >> /etc/fstab
+
+    echo "Added persistent mount configuration"
+
+elif [[ "$EXISTING_ENTRY" == "$FSTAB_ENTRY" ]]; then
+    echo "Persistent mount configuration already exists"
+
+else
+    die "Conflicting fstab entry detected"
+fi
+
+findmnt --verify || die "Invalid fstab configuration"
+
+systemctl daemon-reload
+
+if ! mountpoint -q "$MOUNT_POINT"; then
+    mount "$MOUNT_POINT"
+fi
+
+CURRENT_UUID="$(findmnt -n -o UUID --mountpoint "$MOUNT_POINT")"
+
+[[ "$CURRENT_UUID" == "$FS_UUID" ]] \
+    || die "Mounted filesystem UUID mismatch"
+
+echo "Persistent EBS mounted successfully"
+
+
+# Initialize Jenkins data directory
+
+mkdir -p "$JENKINS_HOME"
+
+chown 1000:1000 "$JENKINS_HOME"
+
+chmod 0750 "$JENKINS_HOME"
+
+echo "Jenkins Home: $JENKINS_HOME"
+echo "Storage configuration completed successfully"
+
+df -hT "$MOUNT_POINT"
