@@ -1,6 +1,8 @@
+ARG DOCKER_CLI_IMAGE=docker:29-cli
+
 FROM node:22-trixie-slim AS node-tools
 
-FROM docker:29-cli AS docker-tools
+FROM ${DOCKER_CLI_IMAGE} AS docker-tools
 
 FROM jenkins/agent:jdk21
 

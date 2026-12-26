@@ -1,6 +1,8 @@
+ARG DOCKER_CLI_IMAGE=docker:29-cli
+
 FROM maven:3.9-eclipse-temurin-21 AS maven-tools
 
-FROM docker:29-cli AS docker-tools
+FROM ${DOCKER_CLI_IMAGE} AS docker-tools
 
 FROM jenkins/agent:jdk21
 
