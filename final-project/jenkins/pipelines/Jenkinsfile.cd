@@ -15,7 +15,7 @@ pipeline {
     parameters {
         choice(
             name: 'ENVIRONMENT',
-            choices: ['local'],
+            choices: ['', 'local', 'aws'],
             description: 'Target deployment environment'
         )
 
@@ -38,6 +38,22 @@ pipeline {
         stage('Prepare Deployment') {
             steps {
                 script {
+                    if (!(env.LACDAU_ENVIRONMENT in ['local', 'aws'])) {
+                        error("Unsupported Jenkins environment: ${env.LACDAU_ENVIRONMENT}")
+                    }
+
+                    if (!(params.ENVIRONMENT in ['local', 'aws'])) {
+                        error('Invalid or missing deployment environment')
+                    }
+
+                    if (params.ENVIRONMENT != env.LACDAU_ENVIRONMENT) {
+                        error(
+                            "Target environment ${params.ENVIRONMENT} " +
+                            "does not match Jenkins environment " +
+                            "${env.LACDAU_ENVIRONMENT}"
+                        )
+                    }
+
                     def applications = [
                         'lacdau-dashboard-cd': 'dashboard',
                         'lacdau-auth-cd'     : 'auth',
@@ -56,8 +72,16 @@ pipeline {
                         error('Invalid or missing IMAGE_TAG')
                     }
 
+                    if (
+                        params.ENVIRONMENT == 'aws' &&
+                        !params.IMAGE_TAG.startsWith("lacdau-${env.APP}-ci-")
+                    ) {
+                        error("Image tag does not match application: ${env.APP}")
+                    }
+
                     def environments = [
-                        'local': 'lacdau-local-kubeconfig'
+                        'local': 'lacdau-local-kubeconfig',
+                        'aws': 'lacdau-aws-kubeconfig'
                     ]
 
                     env.KUBECONFIG_CREDENTIAL_ID =

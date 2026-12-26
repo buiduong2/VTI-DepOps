@@ -21,21 +21,27 @@ esac
 
 # Configure target environment
 case "$ENVIRONMENT" in
-  local)
-    EXPECTED_CONTEXT="kind-lacdau"
-    NAMESPACE="lacdau"
-    ;;
-  aws)
-    fail "AWS deployment is not configured yet"
-    ;;
-  *)
-    fail "Unsupported environment: $ENVIRONMENT"
-    ;;
+    local)
+        EXPECTED_CONTEXT="kind-lacdau"
+        NAMESPACE="lacdau"
+        ;;
+    aws)
+        EXPECTED_CONTEXT="lacdau-aws"
+        NAMESPACE="bdduong-ns"
+        ;;
+    *)
+        fail "Unsupported environment: $ENVIRONMENT"
+        ;;
 esac
 
 # Validate image tag
 [[ "$IMAGE_TAG" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$ ]] ||
   fail "Invalid image tag: $IMAGE_TAG"
+
+if [[ "$ENVIRONMENT" == "aws" ]]; then
+    [[ "$IMAGE_TAG" == "lacdau-${APP}-ci-"* ]] \
+        || fail "Image tag does not match application: $APP"
+fi
 
 # Validate deployment configuration
 require_context
