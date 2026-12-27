@@ -29,3 +29,6 @@ rendered/
 *.log
 # Dashboard runtime configuration
 dashboard.config.js
+
+# Terraform saved plans
+*.tfplan
