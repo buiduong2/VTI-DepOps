@@ -113,4 +113,11 @@ RUN mkdir -p /home/jenkins/.npm \
 
 - Application build and integration tests have not yet been executed on AWS Jenkins.
 - ECR image publishing and EKS deployment remain untested through Jenkins Pipelines.
-- Agent memory
+- Agent memory limits have not been configured.
+- The Docker Cloud container cap does not restrict sibling containers created by CI jobs.
+- Dependency cache volumes reside on the EC2 Docker Host rather than the dedicated Jenkins EBS data volume.
+- Automatic JCasC loading during Controller startup has not been configured.
+
+### 7. Next Step
+
+04.06.04 — AWS Credentials Configuration
