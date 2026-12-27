@@ -34,3 +34,21 @@ require_context() {
   [[ "$current_context" == "$EXPECTED_CONTEXT" ]] ||
     fail "Expected context: $EXPECTED_CONTEXT, actual: $current_context"
 }
+
+configure_environment() {
+  ENVIRONMENT="${1:-local}"
+
+  case "$ENVIRONMENT" in
+    local)
+      NAMESPACE="lacdau"
+      EXPECTED_CONTEXT="kind-lacdau"
+      ;;
+    aws)
+      NAMESPACE="bdduong-ns"
+      EXPECTED_CONTEXT="arn:aws:eks:ap-southeast-1:040954566426:cluster/do2606"
+      ;;
+    *)
+      fail "Unsupported environment: $ENVIRONMENT"
+      ;;
+  esac
+}

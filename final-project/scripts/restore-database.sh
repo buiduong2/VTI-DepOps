@@ -3,6 +3,8 @@ set -euo pipefail
 
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
+configure_environment "${1:-local}"
+
 require_command kubectl
 require_context
 
