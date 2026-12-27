@@ -9,6 +9,9 @@ metadata:
     alb.ingress.kubernetes.io/target-type: ip
     alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
 
+    alb.ingress.kubernetes.io/actions.block-internal: >
+      {"type":"fixed-response","fixedResponseConfig":{"contentType":"text/plain","statusCode":"404","messageBody":"Not Found"}}
+
 spec:
   ingressClassName: alb
 
@@ -27,6 +30,22 @@ spec:
     - host: bdduong-lacdau-auth.do2606.click
       http:
         paths:
+          - path: /actuator
+            pathType: Prefix
+            backend:
+              service:
+                name: block-internal
+                port:
+                  name: use-annotation
+
+          - path: /internal
+            pathType: Prefix
+            backend:
+              service:
+                name: block-internal
+                port:
+                  name: use-annotation
+
           - path: /
             pathType: Prefix
             backend:
@@ -38,6 +57,22 @@ spec:
     - host: bdduong-lacdau-api.do2606.click
       http:
         paths:
+          - path: /actuator
+            pathType: Prefix
+            backend:
+              service:
+                name: block-internal
+                port:
+                  name: use-annotation
+
+          - path: /internal
+            pathType: Prefix
+            backend:
+              service:
+                name: block-internal
+                port:
+                  name: use-annotation
+
           - path: /
             pathType: Prefix
             backend:
