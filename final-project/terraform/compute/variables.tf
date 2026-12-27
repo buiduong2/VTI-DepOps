@@ -53,5 +53,18 @@ variable "instance_type" {
 variable "root_volume_size" {
   description = "Root EBS volume size in GiB"
   type        = number
-  default     = 30
+  default     = 20
+}
+
+variable "bootstrap_git_revision" {
+  description = "Git commit used for Jenkins host bootstrap"
+  type        = string
+
+  validation {
+    condition = can(
+      regex("^[0-9a-f]{40}$", var.bootstrap_git_revision)
+    )
+
+    error_message = "Bootstrap revision must be a full Git commit SHA."
+  }
 }

@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+echo "[USER-DATA] Starting Jenkins provisioning"
+
+REPOSITORY_URL="https://github.com/buiduong2/VTI-DepOps.git"
+REPOSITORY_DIR="/opt/lacdau/source"
+
+GIT_REVISION="${git_revision}"
+VOLUME_ID="${volume_id}"
+
+echo "[USER-DATA] Installing Git"
+
+dnf install -y git
+
+echo "[USER-DATA] Preparing source directory"
+
+mkdir -p /opt/lacdau
+
+if [[ ! -d "$REPOSITORY_DIR/.git" ]]; then
+    git clone "$REPOSITORY_URL" "$REPOSITORY_DIR"
+fi
+
+git -C "$REPOSITORY_DIR" fetch origin
+
+git -C "$REPOSITORY_DIR" checkout --detach "$GIT_REVISION"
+
+echo "[USER-DATA] Source revision"
+
+git -C "$REPOSITORY_DIR" rev-parse HEAD
+
+echo "[USER-DATA] Running Jenkins bootstrap"
+
+bash "$REPOSITORY_DIR/final-project/scripts/bootstrap-jenkins.sh" \
+    "$VOLUME_ID"
+
+echo "[USER-DATA] Jenkins provisioning completed"

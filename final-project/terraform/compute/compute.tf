@@ -9,6 +9,16 @@ resource "aws_instance" "jenkins" {
   key_name             = data.aws_key_pair.jenkins.key_name
   iam_instance_profile = aws_iam_instance_profile.jenkins.name
 
+  user_data = templatefile(
+    "${path.module}/templates/user-data.sh.tftpl",
+    {
+      volume_id    = data.aws_ebs_volume.jenkins_data.id
+      git_revision = var.bootstrap_git_revision
+    }
+  )
+
+  user_data_replace_on_change = true
+
   root_block_device {
     volume_size           = var.root_volume_size
     volume_type           = "gp3"
