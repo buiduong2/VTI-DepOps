@@ -1,0 +1,8 @@
+window.APP_CONFIG = {
+  VITE_RESOURCE_URL: "https://bdduong-lacdau-api.do2606.click",
+  VITE_AUTH_URL: "https://bdduong-lacdau-auth.do2606.click",
+  VITE_OAUTH_CLIENT_ID: "dashboard",
+  VITE_OAUTH_CLIENT_SECRET: "CHANGE_ME",
+  VITE_OAUTH_CALLBACK_URI: "https://bdduong-lacdau-dashboard.do2606.click/callback",
+  VITE_OAUTH_LOGOUT_URI: "https://bdduong-lacdau-dashboard.do2606.click"
+};
