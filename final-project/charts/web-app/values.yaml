@@ -60,6 +60,8 @@ service:
   type: ClusterIP
   # This sets the ports more information can be found here: https://kubernetes.io/docs/concepts/services-networking/service/#field-spec-ports
   port: 80
+  # CUSTOM
+  annotations: {}
 
 # CUSTOM this is my set up a container Port
 containerPort: 80

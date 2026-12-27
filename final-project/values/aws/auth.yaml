@@ -1,0 +1,65 @@
+fullnameOverride: auth
+
+replicaCount: 1
+
+strategy:
+  type: Recreate
+
+image:
+  repository: 040954566426.dkr.ecr.ap-southeast-1.amazonaws.com/do2606/bdduong
+  tag: not-built-yet
+  pullPolicy: IfNotPresent
+
+serviceAccount:
+  create: false
+  automount: false
+
+service:
+  type: ClusterIP
+  port: 80
+  annotations:
+    alb.ingress.kubernetes.io/healthcheck-path: /actuator/health/readiness
+
+containerPort: 8080
+
+ingress:
+  enabled: false
+
+autoscaling:
+  enabled: false
+
+envFrom:
+  - secretRef:
+      name: auth-secret
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 512Mi
+  limits:
+    cpu: 1000m
+    memory: 1Gi
+
+startupProbe:
+  httpGet:
+    path: /actuator/health/liveness
+    port: http
+  periodSeconds: 5
+  timeoutSeconds: 3
+  failureThreshold: 24
+
+readinessProbe:
+  httpGet:
+    path: /actuator/health/readiness
+    port: http
+  periodSeconds: 5
+  timeoutSeconds: 3
+  failureThreshold: 3
+
+livenessProbe:
+  httpGet:
+    path: /actuator/health/liveness
+    port: http
+  periodSeconds: 10
+  timeoutSeconds: 3
+  failureThreshold: 3

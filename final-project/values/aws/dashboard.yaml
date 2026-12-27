@@ -1,0 +1,67 @@
+fullnameOverride: dashboard
+
+replicaCount: 1
+
+strategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxSurge: 1
+    maxUnavailable: 0
+
+image:
+  repository: 040954566426.dkr.ecr.ap-southeast-1.amazonaws.com/do2606/bdduong
+  tag: not-built-yet
+  pullPolicy: IfNotPresent
+
+serviceAccount:
+  create: false
+  automount: false
+
+service:
+  type: ClusterIP
+  port: 80
+  annotations:
+    alb.ingress.kubernetes.io/healthcheck-path: /
+
+containerPort: 80
+
+ingress:
+  enabled: false
+
+autoscaling:
+  enabled: false
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 500m
+    memory: 128Mi
+
+livenessProbe:
+  httpGet:
+    path: /
+    port: http
+  periodSeconds: 10
+  timeoutSeconds: 3
+  failureThreshold: 3
+
+readinessProbe:
+  httpGet:
+    path: /
+    port: http
+  periodSeconds: 5
+  timeoutSeconds: 3
+  failureThreshold: 3
+
+volumes:
+  - name: dashboard-config
+    configMap:
+      name: dashboard-config
+
+volumeMounts:
+  - name: dashboard-config
+    mountPath: /usr/share/nginx/html/config.js
+    subPath: config.js
+    readOnly: true
