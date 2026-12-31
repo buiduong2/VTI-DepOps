@@ -21,14 +21,14 @@ The project uses an existing e-commerce application as the workload for implemen
 ## Implementation Roadmap
 
 - [x] Application preparation and Docker Compose validation
-- [ ] Local Kubernetes infrastructure
-- [ ] Application deployment with Helm
-- [ ] Local CI/CD with Jenkins
-- [ ] AWS infrastructure with Terraform
-- [ ] Application deployment on AWS EKS
-- [ ] AWS CI/CD integration
-- [ ] Monitoring and observability (optional)
-- [ ] Project documentation and demonstration
+- [x] Local Kubernetes infrastructure
+- [x] Application deployment with Helm
+- [x] Local CI/CD with Jenkins
+- [x] AWS infrastructure with Terraform
+- [x] Application deployment on AWS EKS
+- [x] AWS CI/CD integration
+- [x] Monitoring and observability (optional)
+- [x] Project documentation and demonstration
 
 ## Documentation
 

@@ -1959,4 +1959,268 @@ Tuy nhiên, Java Agent và Frontend Agent vẫn cần quyền truy cập Docker 
 Đối với Kubernetes, ServiceAccount sử dụng Token dài hạn và chưa có cơ chế tự động luân chuyển Token. Quyền quản lý Secret cũng được cấp trên toàn bộ Namespace để đáp ứng yêu cầu quản lý Helm Release.
 
 Các cơ chế hiện tại giúp phân tách thông tin xác thực và giới hạn phạm vi quyền theo chức năng, nhưng chưa đảm bảo sự cô lập bảo mật hoàn toàn giữa các Pipeline thực thi trên cùng Jenkins EC2.
+
+
+
 # Chương 6. Kiểm chứng, đánh giá và kết luận
+
+## 6.1. Chiến lược kiểm chứng hệ thống
+
+Quá trình kiểm chứng được thực hiện trên môi trường AWS nhằm đánh giá khả năng cấp phát hạ tầng, duy trì dữ liệu, thực thi CI/CD, triển khai ứng dụng và xử lý lỗi trong quá trình cập nhật.
+
+| Phạm vi | Mục tiêu kiểm chứng |
+|---|---|
+| Hạ tầng AWS | Tài nguyên được cấp phát theo cấu hình Terraform. |
+| Jenkins | Khả năng tái tạo máy chủ và duy trì dữ liệu. |
+| Continuous Integration | Kiểm thử, Build và phát hành Container Image. |
+| Continuous Deployment | Triển khai ứng dụng và xác nhận trạng thái hoạt động. |
+| PostgreSQL | Khả năng duy trì dữ liệu khi thay thế Pod. |
+| Rollback | Khả năng khôi phục phiên bản ứng dụng khi triển khai thất bại. |
+| Tài nguyên | Mức sử dụng tài nguyên của Jenkins trong quá trình thực thi Pipeline. |
+
+Kết quả kiểm chứng được đánh giá trong phạm vi triển khai của đồ án, không nhằm kiểm chứng hiệu năng hoặc khả năng đáp ứng đầy đủ các yêu cầu vận hành Production.
+
+## 6.2. Kiểm chứng cấp phát hạ tầng AWS
+
+Hạ tầng AWS thuộc phạm vi quản lý của đồ án được cấp phát thành công bằng ba Terraform Root Module độc lập.
+
+| Root Module | Tài nguyên quản lý | Số lượng |
+|---|---|---:|
+| Storage | Persistent EBS | 1 |
+| Compute | EC2, IAM, Security Group và EBS Attachment | 9 |
+| Networking | Route 53 DNS Record | 3 |
+| **Tổng cộng** | | **13** |
+
+![Kết quả kiểm tra Terraform State](./evidence/06-01-terraform-state.png)
+
+*Hình 6.1. Danh sách tài nguyên trong Terraform State của ba Root Module.*
+
+Sau khi hoàn thành triển khai, Terraform Plan được thực hiện lại trên cả ba Root Module. Kết quả đều trả về `No changes`, xác nhận không có thay đổi cần thực hiện giữa cấu hình Terraform và hạ tầng thực tế tại thời điểm kiểm chứng.
+
+![Kết quả kiểm tra Terraform Plan](./evidence/06-02-terraform-plan.png)
+
+*Hình 6.2. Kết quả kiểm tra Terraform Plan của ba Root Module.*
+
+## 6.3. Kiểm chứng CI/CD và kiểm thử tự động
+
+Quá trình kiểm chứng CI/CD được thực hiện trên môi trường Jenkins AWS. Cả ba ứng dụng được kiểm thử, Build, phát hành Container Image lên Amazon ECR và triển khai thành công trên EKS.
+
+| Ứng dụng | CI Build | CD Build | Kết quả |
+|---|---|---|---|
+| Auth Server | #2 | #3 | SUCCESS |
+| Backend | #2 | #3 | SUCCESS |
+| Dashboard | #2 | #3 | SUCCESS |
+
+Các Container Image được phát hành từ cùng Git Commit `d546d5b`, sử dụng Image Tag tương ứng với tên ứng dụng và CI Build Number.
+
+![Kết quả thực thi các CI/CD Job](./evidence/06-03-jenkins-jobs.png)
+
+*Hình 6.3. Kết quả thực thi CI/CD của ba ứng dụng trên Jenkins.*
+
+### Kiểm chứng CI và kiểm thử tự động
+
+Backend CI được sử dụng làm minh chứng cho quá trình chuẩn bị PostgreSQL kiểm thử, thực thi Maven Verify, lưu Artifact, Build và phát hành Container Image.
+
+Kết quả Build #2 cho thấy toàn bộ các Stage hoàn thành thành công và không ghi nhận Test Case thất bại.
+
+![Kết quả Backend CI](./evidence/06-04-backend-ci.png)
+
+*Hình 6.4. Kết quả thực thi Backend CI và Test Result Trend.*
+
+### Kiểm chứng Continuous Deployment
+
+Backend CD Build #3 triển khai thành công Image `lacdau-backend-ci-2-d546d5b` trên AWS EKS.
+
+![Kết quả Backend CD](./evidence/06-05-backend-cd.png)
+
+*Hình 6.5. Lịch sử thực thi và kết quả các Stage của Backend CD.*
+
+Build #2 thất bại trong hình trên thuộc kịch bản kiểm chứng Automatic Rollback được trình bày tại mục 6.5.
+
+### Kiểm chứng vòng đời Dynamic Agent
+
+Trong quá trình thực thi Backend CI, Java Agent và PostgreSQL Test Container được khởi tạo để phục vụ Build và kiểm thử.
+
+Sau khi CI/CD hoàn thành, các Container tạm thời được thu hồi và chỉ còn Jenkins Controller Container hoạt động trên máy chủ.
+
+![Vòng đời Dynamic Agent và PostgreSQL Test Container](./evidence/06-06-docker-agent-lifecycle.png)
+
+*Hình 6.6. Trạng thái Docker Container trong và sau quá trình thực thi CI/CD.*
+
+## 6.4. Kiểm chứng triển khai và vận hành ứng dụng
+
+Sau khi các CD Pipeline hoàn thành, toàn bộ ứng dụng và PostgreSQL được triển khai thành công trên Amazon EKS.
+
+| Thành phần | Kubernetes Resource | Trạng thái |
+|---|---|---|
+| Auth Server | Deployment | 1/1 Ready |
+| Backend | Deployment | 1/1 Ready |
+| Dashboard | Deployment | 1/1 Ready |
+| PostgreSQL | StatefulSet | 1/1 Ready |
+
+Tại thời điểm kiểm chứng, cả bốn Pod đều ở trạng thái Running, không ghi nhận Container Restart. PostgreSQL PVC ở trạng thái Bound và cả bốn Helm Release đều có trạng thái Deployed.
+
+![Trạng thái triển khai hệ thống trên EKS](./evidence/06-07-kubernetes-workloads.png)
+
+*Hình 6.7. Kết quả triển khai hệ thống Lacdau trên Amazon EKS.*
+
+### Kiểm chứng hoạt động của ứng dụng
+
+Dashboard được truy cập thông qua tên miền đã cấu hình trên AWS. Quá trình đăng nhập được thực hiện thông qua Auth Server.
+
+![Giao diện đăng nhập](./evidence/06-08-auth-login.png)
+
+*Hình 6.8. Giao diện xác thực người dùng thông qua Auth Server.*
+
+Sau khi xác thực thành công, Dashboard có thể truy cập API của Backend để hiển thị dữ liệu sản phẩm.
+
+![Giao diện quản lý sản phẩm](./evidence/06-09-dashboard-products.png)
+
+*Hình 6.9. Giao diện quản lý sản phẩm.*
+
+Chức năng truy xuất dữ liệu người dùng từ Auth Server cũng được kiểm tra thông qua giao diện quản trị.
+
+![Giao diện quản lý người dùng](./evidence/06-10-dashboard-users.png)
+
+*Hình 6.10. Giao diện quản lý người dùng.*
+
+Kết quả kiểm chứng cho thấy Dashboard, Auth Server, Backend và PostgreSQL phối hợp hoạt động trong các luồng xác thực và truy xuất dữ liệu đã kiểm tra.
+
+Khả năng duy trì dữ liệu PostgreSQL cũng được xác nhận sau khi thay thế Pod mà không cần khôi phục lại Database Dump.
+
+## 6.5. Kiểm chứng xử lý lỗi và Rollback
+
+### Kịch bản kiểm chứng
+
+Để kiểm chứng khả năng xử lý lỗi trong quá trình triển khai, Backend CD Pipeline được kích hoạt với một Container Image Tag không tồn tại trên Amazon ECR.
+
+| Thông số | Giá trị |
+|---|---|
+| Image Tag đang hoạt động | `lacdau-backend-ci-2-d546d5b` |
+| Image Tag kiểm thử | `lacdau-backend-ci-999999-deadbee` |
+| Helm Revision trước kiểm thử | 4 |
+| Deployment Timeout | 5 phút |
+
+![Trạng thái Backend trước khi kiểm thử Rollback](./evidence/06-11-before-rollback.png)
+
+*Hình 6.11. Trạng thái Backend trước khi triển khai Image không hợp lệ.*
+
+### Kết quả xử lý lỗi
+
+Trong quá trình triển khai, Backend Pod mới không thể tải Container Image và xuất hiện trạng thái `ErrImagePull` và `ImagePullBackOff`.
+
+Sau khi vượt quá thời gian chờ triển khai, Helm tự động Rollback về Revision thành công trước đó. Pod mới bị thu hồi, trong khi Backend Pod cũ vẫn duy trì trạng thái Running và Ready.
+
+| Helm Revision | Trạng thái | Nội dung |
+|---|---|---|
+| 4 | Superseded | Phiên bản hoạt động trước kiểm thử |
+| 5 | Failed | Triển khai Image không tồn tại |
+| 6 | Deployed | Rollback về Revision 4 |
+
+![Kết quả Automatic Rollback](./evidence/06-12-after-rollback.png)
+
+*Hình 6.12. Trạng thái Backend Pod và Helm History trong quá trình xử lý lỗi.*
+
+### Kiểm chứng khả năng truy cập ứng dụng
+
+Postman Collection Runner được sử dụng để gửi các HTTP Request định kỳ đến Backend API `/api/categories` trong thời gian triển khai và Rollback.
+
+| Thông số | Kết quả |
+|---|---:|
+| Tổng số Request kiểm thử | 250 |
+| Request thành công | 250 |
+| Request thất bại | 0 |
+| Thời gian kiểm thử | 8 phút 37 giây |
+| Tỷ lệ thành công quan sát được | 100% |
+
+![Kết quả kiểm thử bằng Postman](./evidence/06-13-rollback-postman.png)
+
+*Hình 6.13. Kết quả kiểm tra khả năng truy cập
+
+
+## 6.6. Kiểm chứng thay thế Jenkins EC2 và duy trì dữ liệu
+
+### Mục tiêu kiểm chứng
+
+Kiểm chứng khả năng thay thế máy chủ Jenkins mà không làm mất cấu hình và lịch sử thực thi, thông qua việc quản lý độc lập tài nguyên tính toán và lưu trữ bằng Terraform.
+
+### Quá trình thực hiện
+
+Trước khi thay thế EC2, tiến hành kiểm tra Instance ID, EBS Volume ID và trạng thái liên kết giữa hai tài nguyên.
+
+![Trạng thái EC2 và EBS trước khi thay thế](./evidence/06-14-before-ec2-replacement.png)
+
+*Hình 6.14. Trạng thái EC2 và EBS trước khi thay thế.*
+
+Sử dụng Terraform với tùy chọn `-replace=aws_instance.jenkins` để thay thế Jenkins EC2. Terraform thực hiện tạo lại EC2 Instance và Volume Attachment mà không thay thế EBS Volume chứa dữ liệu Jenkins.
+
+![Kết quả Terraform Plan và Apply](./evidence/06-15-ec2-replacement.png)
+
+*Hình 6.15. Kết quả thay thế Jenkins EC2 bằng Terraform.*
+
+Sau khi Terraform Apply hoàn thành, tiến hành kiểm tra lại thông tin tài nguyên.
+
+| Thông tin | Trước thay thế | Sau thay thế |
+|---|---|---|
+| EC2 Instance ID | `i-0fd3ddc7e99a1dfd8` | `i-093c98cc0577edf2b` |
+| EBS Volume ID | `vol-0e448bebc8dcef6ba` | Không thay đổi |
+| EBS State | in-use | in-use |
+
+![Trạng thái EC2 và EBS sau khi thay thế](./evidence/06-16-after-ec2-replacement.png)
+
+*Hình 6.16. EBS Volume ban đầu được gắn vào EC2 mới.*
+
+EC2 mới tự động thực hiện quá trình Bootstrap để chuẩn bị môi trường Jenkins và mount lại EBS Volume. Sau khi kiểm tra lưu trữ thành công, Jenkins Controller được khởi động thông qua systemd.
+
+### Kết quả kiểm chứng
+
+![Giao diện Jenkins sau khi thay thế EC2](./evidence/06-17-jenkins-recovery.png)
+
+*Hình 6.17. Giao diện Jenkins sau khi thay thế EC2.*
+
+Kết quả ghi nhận:
+
+- EC2 Instance được thay thế thành công.
+- EBS Volume chứa Jenkins Home được giữ nguyên và gắn lại vào EC2 mới.
+- Jenkins Controller được khởi động thành công.
+- Sáu CI/CD Jobs và các kết quả Build trước đó vẫn được giữ nguyên.
+- Không cần tạo lại Jobs hoặc import lại cấu hình để truy cập Jenkins.
+
+Kết quả kiểm chứng cho thấy việc tách tài nguyên tính toán và lưu trữ giúp Jenkins có thể khôi phục hoạt động sau khi thay thế máy chủ mà vẫn duy trì dữ liệu đã lưu trữ.
+
+Quá trình kiểm chứng chưa bao gồm tình huống mất hoặc hư hỏng EBS Volume và chưa thực hiện lại toàn bộ Pipeline sau khi thay thế EC2.
+
+## 6.7. Hạn chế và hướng phát triển
+
+### Hạn chế
+
+Mặc dù hệ thống đã hoàn thành các mục tiêu triển khai và kiểm chứng, kiến trúc hiện tại vẫn còn một số hạn chế:
+
+- Jenkins sử dụng một Controller duy nhất, chưa có cơ chế đảm bảo tính sẵn sàng cao.
+- Các thành phần ứng dụng và PostgreSQL được triển khai với một replica, chưa kiểm chứng khả năng mở rộng và chịu tải.
+- Terraform State được quản lý cục bộ, chưa sử dụng Remote Backend.
+- Quá trình thay thế Jenkins EC2 đã được kiểm chứng nhưng chưa kiểm chứng khả năng phục hồi khi mất hoặc hư hỏng EBS Volume.
+- Cơ chế Rollback đã được kiểm chứng đối với lỗi triển khai Container Image, chưa bao gồm các thay đổi cấu trúc và dữ liệu cơ sở dữ liệu.
+
+### Hướng phát triển
+
+- Sử dụng Terraform Remote Backend để quản lý State tập trung.
+- Xây dựng cơ chế sao lưu và phục hồi dữ liệu Jenkins và PostgreSQL.
+- Hoàn thiện cấu hình đảm bảo tính sẵn sàng cao và khả năng mở rộng của ứng dụng.
+- Mở rộng các kịch bản kiểm thử tải, xử lý sự cố và phục hồi hệ thống.
+
+## 6.8. Kết luận
+
+Đồ án đã xây dựng và kiểm chứng thành công quy trình triển khai ứng dụng Lacdau trên AWS, kết hợp Infrastructure as Code, Jenkins, Docker, Kubernetes và Helm.
+
+Các kết quả đạt được bao gồm:
+
+- Quản lý hạ tầng AWS bằng Terraform, phân tách tài nguyên tính toán, lưu trữ và cấu hình mạng.
+- Tự động hóa quá trình chuẩn bị môi trường Jenkins trên EC2.
+- Xây dựng các Pipeline CI/CD độc lập cho Dashboard, Auth Server và Backend.
+- Tự động kiểm thử, đóng gói và phân phối Container Image thông qua Amazon ECR.
+- Triển khai và vận hành ứng dụng trên Amazon EKS bằng Helm.
+- Kiểm chứng khả năng tự động Rollback khi triển khai thất bại.
+- Kiểm chứng khả năng thay thế Jenkins EC2 mà vẫn duy trì dữ liệu và lịch sử thực thi.
+
+Kết quả thực nghiệm cho thấy hệ thống đáp ứng các mục tiêu đề ra của đồ án, giảm các thao tác triển khai thủ công, tăng tính nhất quán và khả năng tái lập hạ tầng, đồng thời tạo nền tảng cho việc mở rộng và hoàn thiện quy trình DevOps trong tương lai.
